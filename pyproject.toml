@@ -13,7 +13,14 @@ dependencies = [
     "fastapi>=0.116.0",
     "uvicorn[standard]>=0.35.0",
     "pydantic-settings>=2.10.0",
-    "python-dotenv>=1.1.0"
+    "python-dotenv>=1.1.0",
+    "langchain>=0.3.27",
+    "langchain-openai>=0.3.28",
+    "langchain-community>=0.3.27",
+    "langchain-text-splitters>=1.0.0",
+    "langchain-postgres>=0.0.12",
+    "psycopg[binary]>=3.2.1",
+    "pypdf>=5.0.0"
 ]
 
 [project.optional-dependencies]
@@ -24,6 +31,8 @@ dev = [
 
 [project.scripts]
 genai-chatbot = "genai_chatbot.main:main"
+rag-pdf-ingest = "genai_chatbot.rag_pipeline:main"
+rag-pdf-query = "genai_chatbot.rag_query:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

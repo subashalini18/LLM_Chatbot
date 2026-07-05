@@ -5,7 +5,8 @@ from genai_chatbot.rag.pipeline import RagPipeline
 
 def test_scaffold_imports_and_smoke() -> None:
     service = ChatbotService()
-    assert "Echo" in service.respond("hi")
+    assert service.respond(" ") == "Please provide a message."
+    assert "OPENAI_API_KEY is not set" in service.respond("What is process scheduling?")
 
     rag = RagPipeline()
     assert rag.retrieve_context("what is this")
