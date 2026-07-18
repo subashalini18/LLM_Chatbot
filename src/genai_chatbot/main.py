@@ -1,0 +1,49 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from genai_chatbot.chatbot.service import ChatbotService
+from genai_chatbot.config import settings
+from genai_chatbot.rag.rag_pipeline import RAGPipeline
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _preload_rag_chunks() -> None:
+    if not settings.rag_preload_on_startup:
+        print("RAG chunk preload disabled (RAG_PRELOAD_ON_STARTUP is false).")
+        return
+
+    pdf_dir = Path(settings.rag_pdf_dir).expanduser()
+    if not pdf_dir.is_absolute():
+        pdf_dir = PROJECT_ROOT / pdf_dir
+
+    print(f"Preparing RAG chunks from: {pdf_dir}")
+    pipeline = RAGPipeline(chunk_size=settings.rag_chunk_size, chunk_overlap=settings.rag_chunk_overlap)
+    docs, chunks = pipeline.prepare_chunks_from_dir(pdf_dir=pdf_dir)
+    print(f"RAG preload complete. Loaded {len(docs)} pages and prepared {len(chunks)} chunks.")
+
+
+def main() -> None:
+    rag_pipeline_load = user_input = input("Do you want to load RAG chunks from the PDF directory? (yes/no): ").strip().lower()
+    if rag_pipeline_load in {"yes", "y"}:
+        _preload_rag_chunks()
+    else:
+        print("Skipping RAG chunk preload.")
+    
+    service = ChatbotService()
+    print(f"{settings.app_name} - OS Concepts Agent ({settings.app_env})")
+    print("Type your question in English. Type 'exit' to quit.")
+
+    while True:
+        user_input = input("You: ").strip()
+        if user_input.lower() in {"exit", "quit"}:
+            print("Goodbye.")
+            break
+        reply = service.respond(user_input)
+        print(f"Agent: {reply}")
+
+
+if __name__ == "__main__":
+    main()

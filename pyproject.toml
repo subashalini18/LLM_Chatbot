@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "genai-chatbot"
+version = "0.1.0"
+description = "Python project scaffold for building GenAI chatbot systems"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "LLM Chatbot Team" }]
+dependencies = [
+    "fastapi>=0.116.0",
+    "python-multipart>=0.0.9",
+    "uvicorn[standard]>=0.35.0",
+    "pydantic-settings>=2.10.0",
+    "python-dotenv>=1.1.0",
+    "langchain>=0.3.27",
+    "langchain-openai>=0.3.28",
+    "langchain-community>=0.3.27",
+    "langchain-text-splitters>=1.0.0",
+    "langchain-postgres>=0.0.12",
+    "psycopg[binary]>=3.2.1",
+    "pypdf>=5.0.0"
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.4.0",
+    "ruff>=0.12.0"
+]
+
+[project.scripts]
+genai-chatbot = "genai_chatbot.main:main"
+rag-pdf-ingest = "genai_chatbot.rag.rag_pipeline:main"
+rag-pdf-query = "genai_chatbot.rag.rag_query:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
