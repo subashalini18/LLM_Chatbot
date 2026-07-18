@@ -16,6 +16,23 @@ class Settings(BaseSettings):
     app_port: int = 8000
     openai_api_key: str = ""
     openai_model: str = "gpt-4.1-mini"
+    pgvector_user: str = ""
+    pgvector_password: str = ""
+    pgvector_host: str = ""
+    pgvector_port: int = 3035
+    pgvector_db: str = ""
+    rag_pdf_dir: str = "raw_data_files"
+    rag_chunk_size: int = 1000
+    rag_chunk_overlap: int = 150
+    rag_pgvector_collection: str = "pdf_chunks"
+    rag_embedding_model: str = "text-embedding-3-small"
+    rag_batch_size: int = 200
+    rag_smoke_top_k: int = 3
+    rag_recreate_collection: bool = False
+    rag_query_top_k: int = 4
+    rag_query_temperature: float = 0.0
+    rag_max_context_chars: int = 7000
+    rag_preload_on_startup: bool = True
 
     model_config = SettingsConfigDict(
         env_file=tuple(str(path) for path in ENV_FILES),

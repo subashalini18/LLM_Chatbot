@@ -1,22 +1,19 @@
 from __future__ import annotations
 
 import argparse
-import os
 import re
 from dataclasses import dataclass
 from urllib.parse import quote_plus
 
-from dotenv import load_dotenv
 from langchain_core.documents import Document
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 from langchain_postgres import PGVector
 
+from .config import settings
+from .utils.logging import get_logger
 
-DEFAULT_HOST = "192.168.1.129"
-DEFAULT_PORT = 3035
-DEFAULT_DB = "llm_chatbot_OS"
-DEFAULT_COLLECTION = "pdf_chunks"
+_logger = get_logger(__name__)
 
 
 @dataclass
@@ -30,11 +27,11 @@ class RetrievedChunk:
 
 
 def _build_connection_string() -> str:
-    user = os.getenv("PGVECTOR_USER", "")
-    password = os.getenv("PGVECTOR_PASSWORD", "")
-    host = os.getenv("PGVECTOR_HOST", DEFAULT_HOST)
-    port = int(os.getenv("PGVECTOR_PORT", str(DEFAULT_PORT)))
-    db_name = os.getenv("PGVECTOR_DB", DEFAULT_DB)
+    user = settings.pgvector_user
+    password = settings.pgvector_password
+    host = settings.pgvector_host
+    port = settings.pgvector_port
+    db_name = settings.pgvector_db
 
     if not user:
         raise ValueError("PGVECTOR_USER is required.")
@@ -97,20 +94,20 @@ def _sources_section(chunks: list[RetrievedChunk]) -> str:
     return "\n".join(lines) if lines else "- none"
 
 
-def _print_retrieval_debug(chunks: list[RetrievedChunk], query: str) -> None:
-    print(f"Query: {query}")
+def _log_retrieval_debug(chunks: list[RetrievedChunk], query: str) -> None:
+    _logger.debug("Query: %s", query)
     if not chunks:
-        print("No chunks retrieved.")
+        _logger.warning("No chunks retrieved.")
         return
-    print(f"Retrieved {len(chunks)} chunks:")
+    _logger.debug("Retrieved %d chunks:", len(chunks))
     for chunk in chunks:
         snippet = re.sub(r"\s+", " ", chunk.content)[:220]
-        print(
-            f"{chunk.source_id} score={chunk.score:.6f} "
-            f"{chunk.source_file} p{chunk.page} c{chunk.chunk_index} :: {snippet}"
+        _logger.debug(
+            "%s score=%.6f %s p%s c%s :: %s",
+            chunk.source_id, chunk.score, chunk.source_file, chunk.page, chunk.chunk_index, snippet,
         )
-    print("\nSources:")
-    print(_sources_section(chunks))
+    _logger.debug("Sources:")
+    _logger.debug(_sources_section(chunks))
 
 
 def _grounding_checks(answer: str, chunks: list[RetrievedChunk]) -> list[str]:
@@ -155,35 +152,35 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--query", required=True, help="User question to retrieve/answer.")
     parser.add_argument(
         "--collection-name",
-        default=os.getenv("RAG_PGVECTOR_COLLECTION", DEFAULT_COLLECTION),
+        default=settings.rag_pgvector_collection,
         help="LangChain pgvector collection name.",
     )
     parser.add_argument(
         "--top-k",
         type=int,
-        default=int(os.getenv("RAG_QUERY_TOP_K", "4")),
+        default=settings.rag_query_top_k,
         help="Number of chunks to retrieve.",
     )
     parser.add_argument(
         "--embedding-model",
-        default=os.getenv("RAG_EMBEDDING_MODEL", "text-embedding-3-small"),
+        default=settings.rag_embedding_model,
         help="Embedding model used for query vectorization.",
     )
     parser.add_argument(
         "--llm-model",
-        default=os.getenv("RAG_QUERY_LLM_MODEL", os.getenv("OPENAI_MODEL", "gpt-4.1-mini")),
+        default=settings.openai_model,
         help="LLM model for grounded answer generation.",
     )
     parser.add_argument(
         "--temperature",
         type=float,
-        default=float(os.getenv("RAG_QUERY_TEMPERATURE", "0")),
+        default=settings.rag_query_temperature,
         help="LLM temperature.",
     )
     parser.add_argument(
         "--max-context-chars",
         type=int,
-        default=int(os.getenv("RAG_MAX_CONTEXT_CHARS", "7000")),
+        default=settings.rag_max_context_chars,
         help="Character budget for packed retrieved context.",
     )
     parser.add_argument(
@@ -195,10 +192,9 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
-    load_dotenv()
     args = parse_args()
 
-    api_key = os.getenv("OPENAI_API_KEY", "").strip()
+    api_key = settings.openai_api_key.strip()
     if not api_key:
         raise ValueError("OPENAI_API_KEY is required.")
 
@@ -212,11 +208,11 @@ def main() -> None:
     )
 
     chunks = _retrieve_chunks(vector_store=vector_store, query=args.query, top_k=args.top_k)
-    _print_retrieval_debug(chunks, args.query)
+    _log_retrieval_debug(chunks, args.query)
     if args.retrieval_only:
         return
     if not chunks:
-        print("\nAnswer:\nI could not retrieve any supporting context.")
+        _logger.warning("No supporting context retrieved; cannot generate answer.")
         return
 
     context = _format_context(chunks, max_context_chars=args.max_context_chars)
@@ -228,18 +224,15 @@ def main() -> None:
         api_key=api_key,
     )
 
-    print("\nAnswer:")
-    print(answer)
-    print("\nSources:")
-    print(_sources_section(chunks))
+    _logger.info("Answer: %s", answer)
+    _logger.info("Sources:\n%s", _sources_section(chunks))
 
     warnings = _grounding_checks(answer, chunks)
     if warnings:
-        print("\nGrounding checks:")
         for warning in warnings:
-            print(f"- {warning}")
+            _logger.warning("Grounding check: %s", warning)
     else:
-        print("\nGrounding checks:\n- Passed basic citation checks.")
+        _logger.info("Grounding checks: Passed basic citation checks.")
 
 
 if __name__ == "__main__":
