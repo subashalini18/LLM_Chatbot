@@ -11,3 +11,8 @@ langchain-postgres>=0.0.12
 psycopg[binary]>=3.2.1
 pypdf>=5.0.0
 pymupdf>=1.24.0
+openinference-instrumentation-langchain
+arize-otel
+opentelemetry-sdk
+opentelemetry-exporter-otlp
+truststore>=0.10.0

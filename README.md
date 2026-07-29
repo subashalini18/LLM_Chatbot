@@ -20,6 +20,9 @@ Copy-Item .env.example .env
 Set `OPENAI_API_KEY` in `.env` (or as an environment variable).  
 Do not hardcode secrets in source files.
 
+Arize tracing is opt-in: set `ARIZE_TRACING_ENABLED=true` and provide both
+`SPACE_ID` and `ARIZE_API_KEY`.
+
 ## Run CLI Agent
 
 ```powershell

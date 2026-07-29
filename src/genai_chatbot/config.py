@@ -33,6 +33,10 @@ class Settings(BaseSettings):
     rag_query_temperature: float = 0.0
     rag_max_context_chars: int = 7000
     rag_preload_on_startup: bool = True
+    arize_tracing_enabled: bool = False
+    SPACE_ID: str = ""
+    ARIZE_API_KEY: str = ""
+    ARIZE_TRACING_ENABLED: bool = True
 
     model_config = SettingsConfigDict(
         env_file=tuple(str(path) for path in ENV_FILES),
