@@ -189,47 +189,57 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def main() -> None:
-    args = parse_args()
+def run_rag_query(
+    *,
+    query: str,
+    collection_name: str | None = None,
+    top_k: int | None = None,
+    embedding_model: str | None = None,
+    llm_model: str | None = None,
+    temperature: float | None = None,
+    max_context_chars: int | None = None,
+    retrieval_only: bool = False,
+) -> str:
+    normalized_query = query.strip()
+    if not normalized_query:
+        raise ValueError("Query must not be empty.")
 
     api_key = settings.openai_api_key.strip()
     if not api_key:
         raise ValueError("OPENAI_API_KEY is required.")
 
+    resolved_collection_name = collection_name or settings.rag_pgvector_collection
+    resolved_top_k = settings.rag_query_top_k if top_k is None else top_k
+    resolved_embedding_model = embedding_model or settings.rag_embedding_model
+    resolved_llm_model = llm_model or settings.openai_model
+    resolved_temperature = settings.rag_query_temperature if temperature is None else temperature
+    resolved_max_context_chars = settings.rag_max_context_chars if max_context_chars is None else max_context_chars
+
     connection = _build_connection_string()
-    embeddings = OpenAIEmbeddings(model=args.embedding_model, api_key=api_key)
-    print("this is embeddings output ========")
-    print(embeddings)
+    embeddings = OpenAIEmbeddings(model=resolved_embedding_model, api_key=api_key)
     vector_store = PGVector(
         embeddings=embeddings,
-        collection_name=args.collection_name,
+        collection_name=resolved_collection_name,
         connection=connection,
         use_jsonb=True,
     )
-    print("This is vector store output ========")
-    print(vector_store)
 
-    chunks = _retrieve_chunks(vector_store=vector_store, query=args.query, top_k=args.top_k)
-    _print_retrieval_debug(chunks, args.query)
-    if args.retrieval_only:
-        return
+    chunks = _retrieve_chunks(vector_store=vector_store, query=normalized_query, top_k=resolved_top_k)
+    _print_retrieval_debug(chunks, normalized_query)
+    if retrieval_only:
+        return _sources_section(chunks)
     if not chunks:
         _logger.warning("No supporting context retrieved; cannot generate answer.")
-        return
+        return "I do not have enough grounded information to answer this question."
 
-    context = _format_context(chunks, max_context_chars=args.max_context_chars)
+    context = _format_context(chunks, max_context_chars=resolved_max_context_chars)
     answer = _answer_from_context(
-        query=args.query,
-        llm_model=args.llm_model,
-        temperature=args.temperature,
+        query=normalized_query,
+        llm_model=resolved_llm_model,
+        temperature=resolved_temperature,
         context=context,
         api_key=api_key,
     )
-
-    _logger.info("Answer:")
-    _logger.info(answer)
-    _logger.info("Sources:")
-    _logger.info(_sources_section(chunks))
 
     warnings = _grounding_checks(answer, chunks)
     if warnings:
@@ -238,6 +248,28 @@ def main() -> None:
             _logger.warning("  - %s", warning)
     else:
         _logger.info("Grounding checks: Passed basic citation checks.")
+    return answer
+
+
+def main() -> None:
+    args = parse_args()
+    answer = run_rag_query(
+        query=args.query,
+        collection_name=args.collection_name,
+        top_k=args.top_k,
+        embedding_model=args.embedding_model,
+        llm_model=args.llm_model,
+        temperature=args.temperature,
+        max_context_chars=args.max_context_chars,
+        retrieval_only=args.retrieval_only,
+    )
+    if args.retrieval_only:
+        _logger.info("Sources:")
+        _logger.info(answer)
+        return
+    if answer:
+        _logger.info("Answer:")
+        _logger.info(answer)
 
 
 if __name__ == "__main__":

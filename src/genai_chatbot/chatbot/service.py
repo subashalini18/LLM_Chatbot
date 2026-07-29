@@ -1,45 +1,67 @@
-from langchain_core.messages import HumanMessage, SystemMessage
-from langchain_openai import ChatOpenAI
-
 from genai_chatbot.config import settings
+from genai_chatbot.rag.rag_query import run_rag_query
+
+_tracing_configured = False
 
 
-OS_ONLY_SYSTEM_PROMPT = (
-    "You are an assistant for computer operating system concepts only. "
-    "Answer only questions about OS concepts like processes, threads, CPU scheduling, "
-    "memory management, file systems, synchronization, deadlocks, kernels, shell basics, "
-    "virtualization, and OS security. "
-    "If a question is outside computer operating system concepts, reply exactly with: "
-    "'I can only answer questions about computer operating system concepts.'"
-)
+def _inject_truststore_if_available() -> None:
+    try:
+        import truststore
+    except ImportError:
+        return
+    truststore.inject_into_ssl()
+
+
+def _configure_tracing() -> None:
+    global _tracing_configured
+
+    if _tracing_configured:
+        return
+
+    if not settings.arize_tracing_enabled:
+        return
+
+    if not (settings.SPACE_ID and settings.ARIZE_API_KEY):
+        raise ValueError(
+            "Arize tracing is enabled (ARIZE_TRACING_ENABLED=true), but SPACE_ID and/or ARIZE_API_KEY are missing."
+        )
+
+    try:
+        from arize.otel import Endpoint, register
+        from openinference.instrumentation.langchain import LangChainInstrumentor
+    except ImportError as exc:
+        raise ImportError(
+            "Arize tracing is enabled, but required packages are missing. "
+            "Install 'arize-otel' and 'openinference-instrumentation-langchain'."
+        ) from exc
+
+    _inject_truststore_if_available()
+    tracer_provider = register(
+        space_id=settings.SPACE_ID,
+        api_key=settings.ARIZE_API_KEY,
+        project_name="LLM_Chat_bot",  # name this to whatever you would like
+        endpoint=Endpoint.ARIZE_EUROPE,
+    )
+    LangChainInstrumentor().instrument(tracer_provider=tracer_provider)
+    _tracing_configured = True
 
 
 class ChatbotService:
-    """Minimal LangChain chatbot service constrained to OS concepts."""
+    """Chatbot service that routes user queries through the RAG query pipeline."""
 
     def __init__(self) -> None:
-        self._llm = None
-        if settings.openai_api_key:
-            self._llm = ChatOpenAI(
-                model=settings.openai_model,
-                api_key=settings.openai_api_key,
-                temperature=0,
-            )
+        _configure_tracing()
 
     def respond(self, user_message: str) -> str:
         user_message = user_message.strip()
         if not user_message:
             return "Please provide a message."
 
-        if self._llm is None:
-            return (
-                "OPENAI_API_KEY is not set. Set it in your environment to chat with the OS agent."
-            )
-
-        response = self._llm.invoke(
-            [
-                SystemMessage(content=OS_ONLY_SYSTEM_PROMPT),
-                HumanMessage(content=user_message),
-            ]
-        )
-        return str(response.content).strip()
+        try:
+            return run_rag_query(query=user_message)
+        except ValueError as exc:
+            if "OPENAI_API_KEY is required." in str(exc):
+                return (
+                    "OPENAI_API_KEY is not set. Set it in your environment to chat with the OS agent."
+                )
+            return str(exc)

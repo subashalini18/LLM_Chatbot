@@ -5,10 +5,18 @@ from pathlib import Path
 from genai_chatbot.chatbot.service import ChatbotService
 from genai_chatbot.config import settings
 from genai_chatbot.rag.rag_pipeline import RAGPipeline
+import requests
+import grpc
+#from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
+from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+import ssl
+import socket
+from pprint import pprint
+import certifi
+import os
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-
 
 def _preload_rag_chunks() -> None:
     if not settings.rag_preload_on_startup:
@@ -26,6 +34,36 @@ def _preload_rag_chunks() -> None:
 
 
 def main() -> None:
+
+    with open("PepsiCoRootCA.cer", "rb") as f:
+        trusted_certs = f.read()
+
+    credentials = grpc.ssl_channel_credentials(
+        root_certificates=trusted_certs
+    )
+
+    channel = grpc.secure_channel(
+        "otlp.eu-west-1a.arize.com:443",
+        credentials
+    )
+
+    grpc.channel_ready_future(channel).result(timeout=10)
+    print("Connected")
+    import ssl
+
+
+    host = "otlp.eu-west-1a.arize.com"
+
+    with socket.create_connection((host, 443)) as sock:
+        with ssl.create_default_context().wrap_socket(
+            sock,
+            server_hostname=host
+        ) as ssock:
+            cert = ssock.getpeercert()
+
+    print("Issuer:")
+    pprint(cert["issuer"])
+
     rag_pipeline_load = user_input = input("Do you want to load RAG chunks from the PDF directory? (yes/no): ").strip().lower()
     if rag_pipeline_load in {"yes", "y"}:
         _preload_rag_chunks()
