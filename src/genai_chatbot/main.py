@@ -79,8 +79,10 @@ def main() -> None:
         if user_input.lower() in {"exit", "quit"}:
             print("Goodbye.")
             break
-        reply = service.respond(user_input)
-        print(f"Agent: {reply}")
+        result = service.respond_with_plan(user_input)
+        if result.plan:
+            print(f"Plan:\n{result.plan}")
+        print(f"Agent: {result.answer}")
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 from genai_chatbot.config import settings
-from genai_chatbot.rag.rag_query import run_rag_query
+from genai_chatbot.rag.rag_query import ConversationTurn, RAGQueryResult, run_rag_query, run_rag_query_with_plan
 
 _tracing_configured = False
 
@@ -52,16 +52,35 @@ class ChatbotService:
     def __init__(self) -> None:
         _configure_tracing()
 
-    def respond(self, user_message: str) -> str:
+    def respond(self, user_message: str, conversation_history: list[ConversationTurn] | None = None) -> str:
         user_message = user_message.strip()
         if not user_message:
             return "Please provide a message."
 
         try:
-            return run_rag_query(query=user_message)
+            return run_rag_query(query=user_message, conversation_history=conversation_history)
         except ValueError as exc:
             if "OPENAI_API_KEY is required." in str(exc):
                 return (
                     "OPENAI_API_KEY is not set. Set it in your environment to chat with the OS agent."
                 )
-            return str(exc)
+            raise
+
+    def respond_with_plan(
+        self,
+        user_message: str,
+        conversation_history: list[ConversationTurn] | None = None,
+    ) -> RAGQueryResult:
+        user_message = user_message.strip()
+        if not user_message:
+            return RAGQueryResult(plan="", answer="Please provide a message.")
+
+        try:
+            return run_rag_query_with_plan(query=user_message, conversation_history=conversation_history)
+        except ValueError as exc:
+            if "OPENAI_API_KEY is required." in str(exc):
+                return RAGQueryResult(
+                    plan="",
+                    answer="OPENAI_API_KEY is not set. Set it in your environment to chat with the OS agent.",
+                )
+            raise

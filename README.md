@@ -70,6 +70,37 @@ Type questions in English. Use `exit` to quit.
 uvicorn genai_chatbot.api.app:app --reload --port 8000
 ```
 
+### API authentication and per-user chat history
+
+- `POST /chat` now requires a Bearer token (`Authorization: Bearer <token>`).
+- Configure tokens through `API_AUTH_TOKENS` as comma-separated `token:user_id` entries.
+- Register new users with `POST /auth/register` to receive a JWT token.
+- JWT behavior is controlled with `JWT_AUTH_ENABLED`, `JWT_SECRET`, `JWT_ALGORITHM`, `JWT_EXPIRY_MINUTES`, and `JWT_ISSUER`.
+- Registered users are persisted in `REGISTERED_USERS_FILE`.
+- Chat history is persisted per authenticated `user_id` under `CHAT_HISTORY_DIR`.
+- `user_id` in the `/chat` request body is kept for backward compatibility but is ignored for identity.
+- `/chat` now surfaces RAG backend failures (for example missing `PGVECTOR_*` settings) as HTTP 500 errors instead of returning them as assistant text.
+- `/chat` now performs an explicit PostgreSQL connectivity check (`SELECT pg_backend_pid()`) before pgvector retrieval, so DB-side connection logging can be verified per request.
+
+Example:
+
+```powershell
+curl -X POST "http://localhost:8000/auth/register" `
+  -H "Content-Type: application/json" `
+  -d "{\"user_id\":\"alice\",\"email\":\"alice@example.com\",\"display_name\":\"Alice\"}"
+```
+
+Response includes `token` (JWT bearer token).
+
+Use token with chat:
+
+```powershell
+curl -X POST "http://localhost:8000/chat" `
+  -H "Content-Type: application/json" `
+  -H "Authorization: Bearer <jwt-or-static-token>" `
+  -d "{\"message\":\"What is process scheduling?\"}"
+```
+
 ## PDF RAG Ingestion (LangChain + pgvector)
 
 Set environment variables (example for your target pgvector instance):
@@ -81,7 +112,7 @@ $env:PGVECTOR_PASSWORD="your_db_password"
 $env:PGVECTOR_HOST="192.168.1.129"
 $env:PGVECTOR_PORT="3035"
 $env:PGVECTOR_DB="llm_chatbot_OS"
-$env:RAG_PGVECTOR_COLLECTION="os_pdf_chunks"
+$env:RAG_PGVECTOR_COLLECTION="pdf_chunks"
 ```
 
 Dry run (load + chunk only):
@@ -93,25 +124,33 @@ python -m genai_chatbot.rag.rag_pipeline --pdf-dir raw_data_files --dry-run
 Full ingest + retrieval quality checks:
 
 ```powershell
-python -m genai_chatbot.rag.rag_pipeline --pdf-dir raw_data_files --smoke-query "What is process scheduling?"
+python -m genai_chatbot.rag.rag_pipeline --pdf-dir raw_data_files --collection-name pdf_chunks --smoke-query "What is process scheduling?"
 ```
+
+Note: keep the same `RAG_PGVECTOR_COLLECTION` / `--collection-name` value for both ingestion and query so retrieval hits the ingested vectors.
 
 ## PDF RAG Query (LangChain + pgvector)
 
 Run retrieval + grounded answer with citations:
 
 ```powershell
-python -m genai_chatbot.rag.rag_query --query "What is process scheduling?" --collection-name os_pdf_chunks --top-k 4
+python -m genai_chatbot.rag.rag_query --query "What is process scheduling?" --collection-name pdf_chunks --top-k 4
 ```
 
 Retrieval-only debug mode (prints top chunks and sources, no answer generation):
 
 ```powershell
-python -m genai_chatbot.rag.rag_query --query "What is process scheduling?" --collection-name os_pdf_chunks --top-k 4 --retrieval-only
+python -m genai_chatbot.rag.rag_query --query "What is process scheduling?" --collection-name pdf_chunks --top-k 4 --retrieval-only
 ```
 
 Or via installed console script:
 
 ```powershell
-rag-pdf-query --query "What is process scheduling?" --collection-name os_pdf_chunks --top-k 4
+rag-pdf-query --query "What is process scheduling?" --collection-name pdf_chunks --top-k 4
 ```
+
+## `/rag/chunks/*` API behavior
+
+- `POST /rag/chunks/from-paths` and `POST /rag/chunks/upload` only load PDFs and return chunks.
+- They do **not** generate embeddings and do **not** ingest into pgvector.
+- Use `python -m genai_chatbot.rag.rag_pipeline ...` when you need chunk + embedding + pgvector ingestion.

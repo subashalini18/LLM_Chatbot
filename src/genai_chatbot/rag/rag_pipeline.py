@@ -424,7 +424,7 @@ def main() -> None:
     )
     pipeline.run(
         pdf_dir=args.pdf_dir,
-        collection_name=settings.rag_pgvector_collection,
+        collection_name=args.collection_name,
         recreate_collection=args.recreate_collection,
         dry_run=args.dry_run,
         smoke_queries=args.smoke_query,

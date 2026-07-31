@@ -11,7 +11,7 @@ ENV_FILES = (
 
 
 class Settings(BaseSettings):
-    app_name: str = "GenAI Chatbot"
+    app_name: str = "GenAI_Chatbot"
     app_env: str = "dev"
     app_port: int = 8000
     openai_api_key: str = ""
@@ -37,6 +37,15 @@ class Settings(BaseSettings):
     SPACE_ID: str = ""
     ARIZE_API_KEY: str = ""
     ARIZE_TRACING_ENABLED: bool = True
+    api_auth_required: bool = True
+    api_auth_tokens: str = "dev-token:dev-user"
+    chat_history_dir: str = str(PROJECT_ROOT / "data" / "chat_history")
+    jwt_auth_enabled: bool = True
+    jwt_secret: str = ""
+    jwt_algorithm: str = "HS256"
+    jwt_expiry_minutes: int = 2000
+    jwt_issuer: str = "genai-chatbot"
+    registered_users_file: str = str(PROJECT_ROOT / "data" / "registered_users" / "users.json")
 
     model_config = SettingsConfigDict(
         env_file=tuple(str(path) for path in ENV_FILES),

@@ -76,7 +76,7 @@ def test_check_database_connection_prints_verbose_status(monkeypatch, capsys) ->
         assert dbname == "llm_chatbot_OS"
         assert user == "postgres"
         assert password == "secret"
-        assert connect_timeout == 10
+        assert connect_timeout == 20
         return FakeConnection()
 
     monkeypatch.setattr(rag_pipeline_module.psycopg, "connect", fake_connect)
@@ -92,3 +92,33 @@ def test_check_database_connection_prints_verbose_status(monkeypatch, capsys) ->
     assert "[db-check] Starting PostgreSQL connectivity check..." in output
     assert "[db-check] connection established successfully" in output
     assert "[db-check] vector_extension_installed=True" in output
+
+
+def test_main_passes_cli_collection_name_to_pipeline_run(monkeypatch) -> None:
+    captured = {}
+
+    class FakePipeline:
+        def __init__(self, *, chunk_size: int, chunk_overlap: int, embedding_model: str, batch_size: int) -> None:
+            captured["init"] = (chunk_size, chunk_overlap, embedding_model, batch_size)
+
+        def run(self, **kwargs) -> None:  # noqa: ANN003
+            captured["run_kwargs"] = kwargs
+
+    class FakeArgs:
+        pdf_dir = "raw_data_files"
+        collection_name = "cli_collection"
+        chunk_size = 1000
+        chunk_overlap = 150
+        embedding_model = "text-embedding-3-small"
+        batch_size = 200
+        recreate_collection = False
+        dry_run = True
+        smoke_query = []
+        smoke_top_k = 3
+
+    monkeypatch.setattr(rag_pipeline_module, "RAGPipeline", FakePipeline)
+    monkeypatch.setattr(rag_pipeline_module, "parse_args", lambda: FakeArgs())
+
+    rag_pipeline_module.main()
+
+    assert captured["run_kwargs"]["collection_name"] == "cli_collection"
